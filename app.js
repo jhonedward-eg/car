@@ -1,8 +1,7 @@
 (function () {
 'use strict';
 
-var K = { car: 'car.v1', fuel: 'fuel.v1', maint: 'maint.v1', exp: 'exp.v1', trip: 'trip.v1', rem: 'rem.v1' };
-var MAX = 150;
+var K = { car: 'car.v1', fuel: 'fuel.v1', maint: 'maint.v1', exp: 'exp.v1', trip: 'trip.v1', tripTotal: 'trip.total.v1', rem: 'rem.v1' };
 var MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 var emptyCar = { make:'', model:'', year:'', plate:'', fuel:'', color:'' };
 var emptyRem = { oil:'', oilMonths:6, reg:'', insp:'' };
@@ -83,6 +82,34 @@ function toast(msg) {
   toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
 }
 
+/* ---------- trips: records + durable lifetime total ---------- */
+function round2(n) { return Math.round(n * 100) / 100; }
+function tripTotal() {
+  var t = load(K.tripTotal, null);
+  if (t && typeof t.km === 'number' && typeof t.n === 'number') return t;
+  var trips = load(K.trip, []);
+  var init = { km: round2(trips.reduce(function (s, x) { return s + (x.km || 0); }, 0)), n: trips.length };
+  save(K.tripTotal, init);
+  return init;
+}
+function addTrip(t) {
+  var tot = tripTotal();
+  var trips = load(K.trip, []);
+  trips.unshift(t);
+  var ok = save(K.trip, trips);
+  save(K.tripTotal, { km: round2(tot.km + t.km), n: tot.n + 1 });
+  return ok;
+}
+function delTrip(id) {
+  var trips = load(K.trip, []);
+  var gone = trips.filter(function (x) { return x.id === id; })[0];
+  save(K.trip, trips.filter(function (x) { return x.id !== id; }));
+  if (gone) {
+    var tot = tripTotal();
+    save(K.tripTotal, { km: Math.max(0, round2(tot.km - gone.km)), n: Math.max(0, tot.n - 1) });
+  }
+}
+
 /* ---------- trip odometer state ---------- */
 var geo = { running:false, id:null, last:null, dist:0, t0:0, timer:null, err:'', note:'' };
 
@@ -124,9 +151,7 @@ function stopTrip(saveIt) {
   if (!saveIt) { render(); return; }
   var km = Math.round(geo.dist / 10) / 100;
   if (km < 0.05) { geo.err = 'المسافة اللي اتسجلت صغيرة جدًا، الرحلة ما اتحفظتش.'; render(); return; }
-  var trips = load(K.trip, []);
-  trips.unshift({ id:uid(), d:today(), km:km, m:Math.round((Date.now() - geo.t0) / 60000) });
-  save(K.trip, trips.slice(0, MAX));
+  addTrip({ id:uid(), d:today(), km:km, m:Math.round((Date.now() - geo.t0) / 60000) });
   geo.dist = 0;
   geo.note = 'الرحلة اتحفظت: ' + kmText(km);
   render();
@@ -171,7 +196,8 @@ function screenHome() {
   var lMonth = fMonth.reduce(function (s, f) { return s + (f.l || 0); }, 0);
   var kmTrips = trips.filter(function (t) { return monthOf(t.d) === m; });
   var kMonth = kmTrips.reduce(function (s, t) { return s + t.km; }, 0);
-  var allKm = trips.reduce(function (s, t) { return s + t.km; }, 0);
+  var tot = tripTotal();
+  var allKm = tot.km;
 
   var dues = [];
   if (rem.oil) dues.push({ label:'زيت الموتور', date:addMonths(rem.oil, rem.oilMonths) });
@@ -263,8 +289,7 @@ function screenTrips() {
   var m = thisMonth();
   var kmTrips = trips.filter(function (t) { return monthOf(t.d) === m; });
   var kMonth = kmTrips.reduce(function (s, t) { return s + t.km; }, 0);
-  var allKm = trips.reduce(function (s, t) { return s + t.km; }, 0);
-  var allKm = trips.reduce(function (s, t) { return s + t.km; }, 0);
+  var tot = tripTotal();
 
   var h = head('رحلاتي', kMonth ? kmText(kMonth) + ' الشهر ده' : 'مفيش رحلات الشهر ده', kMonth > 0);
   h += group('قبل ما تبدأ', '<div class="callout"><b>العداد بيشتغل وانت فاتح التطبيق على الشاشة</b>' +
@@ -280,10 +305,10 @@ function screenTrips() {
     field('m-km', 'المسافة بالكيلومتر', '', '18.5', 'decimal') +
     '<p class="hint">لو الـ <bdi>GPS</bdi> مش متاح، اكتب المسافة اللي مشيتها.</p>' +
     '<div class="actions"><button class="btn" id="addManual">ضيف الرحلة</button></div></div>');
-  h += group('الرحلات', listHTML(trips.slice(0, 20).map(function (t) {
+  h += group('الرحلات', listHTML(trips.slice(0, 50).map(function (t) {
     return { id:t.id, name:fmt(t.d), detail:t.m ? t.m + ' دقيقة' : 'مسافة مسجلة يدوي', value:kmText(t.km) };
-  }), true), true);
-  h += closing('إجمالي اللي اتسجل: ' + kmText(allKm) + ' في ' + trips.length + ' رحلة. العداد تقديري من الـ GPS، وبيتحفظ آخر ' + MAX + ' رحلة.');
+  }), true) + (trips.length > 50 ? '<p class="hint">بيتم عرض آخر 50 رحلة من ' + trips.length + '، والإجمالي فوق شامل الكل.</p>' : ''), true);
+  h += closing('إجمالي اللي اتسجل: ' + kmText(tot.km) + ' في ' + tot.n + ' رحلة. العداد تقديري من الـ GPS، وكل رحلة بتتضاف على الإجمالي.');
   app.innerHTML = h;
 
   on('startTrip', 'click', startTrip);
@@ -291,11 +316,10 @@ function screenTrips() {
   on('addManual', 'click', function () {
     var v = parseNum(val('m-km'));
     if (!v || v <= 0) { toast('اكتب عدد الكيلومترات الأول'); return; }
-    var t = load(K.trip, []);
-    t.unshift({ id:uid(), d:today(), km:Math.round(v * 10) / 10 });
-    save(K.trip, t.slice(0, MAX)); geo.note = 'الرحلة اتحفظت: ' + kmText(v); render();
+    addTrip({ id:uid(), d:today(), km:Math.round(v * 10) / 10 });
+    geo.note = 'الرحلة اتحفظت: ' + kmText(v); render();
   });
-  bindDel(K.trip);
+  bindTripDel();
 }
 
 /* ---------- fuel ---------- */
@@ -322,10 +346,10 @@ function screenFuel() {
     ['اللترات', lit ? litres(lit) : '—', 'لو مسجلها'],
     ['متوسط اللتر', lit ? (amount / lit).toFixed(2) + ' جنيه' : '—', 'من المسجل']
   ]));
-  h += group('التفويلات', listHTML(fuel.slice(0, 30).map(function (f) {
+  h += group('التفويلات', (fuel.length > 30 ? '<p class="hint">بيتم عرض آخر 30 تفويلة من ' + fuel.length + '، والإجماليات فوق شاملة الكل.</p>' : '') + listHTML(fuel.slice(0, 30).map(function (f) {
     return { id:f.id, name:fmt(f.d), detail:[f.l ? litres(f.l) : '', f.l ? (f.a / f.l).toFixed(2) + ' جنيه للتر' : '', f.o ? 'عداد ' + f.o : '', f.n || ''].filter(Boolean).join(' · '), value:money(f.a) };
   }), true), true);
-  h += closing('سعر اللتر محسوب من المبلغ واللترات اللي انت كتبتهم، وبيتحفظ آخر ' + MAX + ' تفويلة.');
+  h += closing('سعر اللتر محسوب من المبلغ واللترات اللي انت كتبتهم، وكل تفويلة بتتحفظ في السجل.');
   app.innerHTML = h;
 
   on('addFuel', 'click', function () {
@@ -337,7 +361,7 @@ function screenFuel() {
     if (l) f.l = Math.round(l * 100) / 100;
     var o = parseNum(val('f-odo')); if (o) f.o = o;
     var n = val('f-note').trim(); if (n) f.n = n.slice(0, 60);
-    var all = load(K.fuel, []); all.unshift(f); save(K.fuel, all.slice(0, MAX));
+    var all = load(K.fuel, []); all.unshift(f); save(K.fuel, all);
     render(); toast('التفويلة اتسجلت');
   });
   bindDel(K.fuel);
@@ -366,13 +390,13 @@ function screenCosts() {
     (costMode === 'maint' && costKind === 'زيت'
       ? '<div class="callout"><b>تاريخ تغيير الزيت هيتحدث لوحده</b><span>التذكير بالزيت بيحسب الميعاد الجديد من التاريخ ده.</span></div>' : '') +
     '</div>', true);
-  h += group('سجل الصيانة', listHTML(maint.slice(0, 30).map(function (x) {
+  h += group('سجل الصيانة', (maint.length > 30 ? '<p class="hint">بيتم عرض آخر 30 مدخل من ' + maint.length + '.</p>' : '') + listHTML(maint.slice(0, 30).map(function (x) {
     return { id:x.id, name:x.k, detail:[fmt(x.d), x.n || ''].filter(Boolean).join(' · '), value:money(x.a) };
   }), true), true);
-  h += group('مصاريف تانية', listHTML(exp.slice(0, 30).map(function (x) {
+  h += group('مصاريف تانية', (exp.length > 30 ? '<p class="hint">بيتم عرض آخر 30 مدخل من ' + exp.length + '.</p>' : '') + listHTML(exp.slice(0, 30).map(function (x) {
     return { id:x.id, name:x.k, detail:[fmt(x.d), x.n || ''].filter(Boolean).join(' · '), value:money(x.a) };
   }), true), true);
-  h += closing('كل مبلغ بيتسجل بتاريخه، وبيتحفظ آخر ' + MAX + ' مدخل في كل سجل.');
+  h += closing('كل مبلغ بيتسجل بتاريخه، وكل مدخل بيتحفظ في سجله.');
   app.innerHTML = h;
 
   Array.prototype.forEach.call(app.querySelectorAll('[data-chip]'), function (b) {
@@ -393,13 +417,13 @@ function screenCosts() {
     if (costMode === 'maint') {
       var all = load(K.maint, []);
       var item = { id:uid(), d:d, k:costKind, a:a }; if (n) item.n = n;
-      all.unshift(item); save(K.maint, all.slice(0, MAX));
+      all.unshift(item); save(K.maint, all);
       if (costKind === 'زيت') { var rem = load(K.rem, emptyRem); rem.oil = d; save(K.rem, rem); }
       render(); toast(costKind === 'زيت' ? 'اتسجل، وتاريخ تغيير الزيت اتحدث' : 'اتسجل في سجل الصيانة');
     } else {
       var all2 = load(K.exp, []);
       var it2 = { id:uid(), d:d, k:expKind, a:a }; if (n) it2.n = n;
-      all2.unshift(it2); save(K.exp, all2.slice(0, MAX));
+      all2.unshift(it2); save(K.exp, all2);
       render(); toast('المصروف اتسجل');
     }
   });
@@ -452,6 +476,11 @@ function screenReminders() {
 }
 
 /* ---------- delete binding ---------- */
+function bindTripDel() {
+  Array.prototype.forEach.call(app.querySelectorAll('[data-del]'), function (b) {
+    b.addEventListener('click', function () { delTrip(b.getAttribute('data-del')); render(); });
+  });
+}
 function bindDel(key) {
   Array.prototype.forEach.call(app.querySelectorAll('[data-del]'), function (b) {
     b.addEventListener('click', function () {
