@@ -78,3 +78,9 @@ p{margin:0}
   transition:opacity .2s, transform .2s; pointer-events:none; font-size:13px}
 .toast.show{opacity:1; transform:none}
 .banner{border:1px solid var(--red); border-radius:4px; padding:12px 16px; color:var(--red); margin-bottom:24px}
+
+/* accumulated odometer on the home screen */
+.odo-block{display:flex; flex-direction:column; gap:2px; margin:0 0 36px}
+.odo-label{color:var(--ink2)}
+.odo.odo-big b{font-size:56px; line-height:1.05}
+@media (min-width:768px){ .odo.odo-big b{font-size:64px} }

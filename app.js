@@ -169,7 +169,9 @@ function screenHome() {
     + exp.filter(function (x) { return monthOf(x.d) === m; }).reduce(function (s, x) { return s + x.a; }, 0);
   var fMonth = fuel.filter(function (f) { return monthOf(f.d) === m; });
   var lMonth = fMonth.reduce(function (s, f) { return s + (f.l || 0); }, 0);
-  var kMonth = trips.filter(function (t) { return monthOf(t.d) === m; }).reduce(function (s, t) { return s + t.km; }, 0);
+  var kmTrips = trips.filter(function (t) { return monthOf(t.d) === m; });
+  var kMonth = kmTrips.reduce(function (s, t) { return s + t.km; }, 0);
+  var allKm = trips.reduce(function (s, t) { return s + t.km; }, 0);
 
   var dues = [];
   if (rem.oil) dues.push({ label:'زيت الموتور', date:addMonths(rem.oil, rem.oilMonths) });
@@ -190,6 +192,10 @@ function screenHome() {
   var h = head('عربيتي', hasCar ? [carName, car.plate].filter(Boolean).join(' · ') : 'بيانات العربية لسه فاضية', hasCar,
     'سجّل بنزين ومصاريف ورحلات، والتذكيرات جاية بالتاريخ.');
 
+  h += '<div class="odo-block"><span class="odo-label">عداد العربية</span>' +
+    '<div class="odo odo-big"><b>' + allKm.toFixed(1) + '</b><span>كم</span></div>' +
+    '<p class="hint">مجموع كل الرحلات المسجلة، من الـ <bdi>GPS</bdi> أو بالمسافة اليدوية.</p></div>';
+
   h += group('أقرب استحقاق', next
     ? '<div class="callout"><b>' + esc(next.label + ' · ' + dueText(daysLeft(next.date))) + '</b><span>' + esc(fmt(next.date)) + '</span></div>'
     : '<div class="callout"><b>مفيش تذكيرات لسه</b><span>حدّد تاريخ تغيير الزيت والرخصة والفحص من صفحة التذكيرات.</span></div>', true);
@@ -197,7 +203,7 @@ function screenHome() {
   h += group('الشهر ده', statsHTML([
     ['مصاريف', money(spend), 'بنزين وصيانة ومصاريف'],
     ['بنزين', lMonth ? litres(lMonth) : '—', fMonth.length ? fMonth.length + ' تفويلة' : 'مفيش تفويلات'],
-    ['رحلات', kMonth ? kmText(kMonth) : '—', kMonth ? 'من الـ GPS' : 'مفيش رحلات']
+    ['رحلات', kMonth ? kmText(kMonth) : '—', kmTrips.length ? kmTrips.length + ' رحلة' : 'مفيش رحلات']
   ]));
 
   h += group('ضيف بسرعة', '<div class="actions">' +
@@ -255,7 +261,9 @@ function factRow(label, value) {
 function screenTrips() {
   var trips = load(K.trip, []);
   var m = thisMonth();
-  var kMonth = trips.filter(function (t) { return monthOf(t.d) === m; }).reduce(function (s, t) { return s + t.km; }, 0);
+  var kmTrips = trips.filter(function (t) { return monthOf(t.d) === m; });
+  var kMonth = kmTrips.reduce(function (s, t) { return s + t.km; }, 0);
+  var allKm = trips.reduce(function (s, t) { return s + t.km; }, 0);
   var allKm = trips.reduce(function (s, t) { return s + t.km; }, 0);
 
   var h = head('رحلاتي', kMonth ? kmText(kMonth) + ' الشهر ده' : 'مفيش رحلات الشهر ده', kMonth > 0);
@@ -302,7 +310,7 @@ function screenFuel() {
   h += group('سجّل تفويلة', '<div class="form">' +
     field('f-amount', 'المبلغ', '', '500', 'decimal') + '<p class="hint">ده الحقل الوحيد المطلوب.</p>' +
     field('f-lit', 'عدد اللترات (اختياري)', '', '38', 'decimal') +
-    field('f-price', 'سعر اللتر (اختياري)', '', '13.5', 'decimal') +
+    field('f-price', 'سعر اللتر (اختياري)', '24.5', '24.5', 'decimal') +
     '<p class="hint">لو كتبت المبلغ وسعر اللتر، اللترات بتتحسب لوحدها.</p>' +
     dateField('f-date', 'التاريخ', today()) +
     field('f-odo', 'قراءة العداد (اختياري)', '', 'اتسيبها فاضية عادي', 'numeric') +
