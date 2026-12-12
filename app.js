@@ -275,7 +275,7 @@ function screenTrips() {
   h += group('الرحلات', listHTML(trips.slice(0, 20).map(function (t) {
     return { id:t.id, name:fmt(t.d), detail:t.m ? t.m + ' دقيقة' : 'مسافة مسجلة يدوي', value:kmText(t.km) };
   }), true), true);
-  h += closing('إجمالي اللي اتسجل: ' + kmText(allKm) + ' في ' + trips.length + ' رحلة. العداد تقديري من الـ <bdi>GPS</bdi>، وبيتحفظ آخر ' + MAX + ' رحلة.');
+  h += closing('إجمالي اللي اتسجل: ' + kmText(allKm) + ' في ' + trips.length + ' رحلة. العداد تقديري من الـ GPS، وبيتحفظ آخر ' + MAX + ' رحلة.');
   app.innerHTML = h;
 
   on('startTrip', 'click', startTrip);
